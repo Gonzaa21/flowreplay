@@ -1,0 +1,11 @@
+[
+  {"name": "equal", "config": {}, "a": {"q": "x"}, "b": {"q": "x"}, "match": true},
+  {"name": "strict is case sensitive", "config": {}, "a": {"q": "Shirt"}, "b": {"q": "shirt"}, "match": false},
+  {"name": "int equals float", "config": {}, "a": {"n": 2}, "b": {"n": 2.0}, "match": true},
+  {"name": "bool is not int", "config": {}, "a": {"n": 1}, "b": {"n": true}, "match": false},
+  {"name": "strict honours ignore", "config": {"matching": {"tools": {"t": {"ignore": ["note"]}}}}, "a": {"id": 1, "note": "a"}, "b": {"id": 1, "note": "b"}, "match": true},
+  {"name": "strict ignores required", "config": {"matching": {"tools": {"t": {"required": ["id"]}}}}, "a": {"id": 1, "x": 1}, "b": {"id": 1, "x": 2}, "match": false},
+  {"name": "fuzzy compares only required", "config": {"matching": {"mode": "fuzzy", "tools": {"t": {"required": ["id"]}}}}, "a": {"id": 1, "x": 1}, "b": {"id": 1, "x": 2}, "match": true},
+  {"name": "fuzzy normalizes text", "config": {"matching": {"mode": "fuzzy"}}, "a": {"q": "Black  Shirt "}, "b": {"q": "black shirt"}, "match": true},
+  {"name": "missing field", "config": {}, "a": {"q": null}, "b": {}, "match": false}
+]
