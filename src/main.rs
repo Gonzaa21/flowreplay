@@ -32,6 +32,9 @@ enum Cmd {
     /// Run a command against a recording
     Replay {
         name: String,
+        /// Recorded run id to replay (default: latest successful)
+        #[arg(long)]
+        run: Option<String>,
         #[arg(last = true, required = true)]
         command: Vec<String>,
     },
@@ -58,11 +61,12 @@ fn run(cli: Cli) -> Result<u8> {
         Cmd::Record {
             ref name,
             ref command,
-        } => return spawn(&cli, "record", name, command),
+        } => return spawn(&cli, "record", name, None, command),
         Cmd::Replay {
             ref name,
+            ref run,
             ref command,
-        } => return spawn(&cli, "replay", name, command),
+        } => return spawn(&cli, "replay", name, run.as_deref(), command),
         Cmd::List => {
             for r in db::list(&db::open(&cli.db)?)? {
                 println!(
@@ -107,8 +111,18 @@ fn run(cli: Cli) -> Result<u8> {
 }
 
 /// Record and replay happen inside the agent's process; the CLI only sets it up.
-fn spawn(cli: &Cli, mode: &str, name: &str, command: &[String]) -> Result<u8> {
-    let status = Command::new(&command[0])
+fn spawn(
+    cli: &Cli,
+    mode: &str,
+    name: &str,
+    baseline: Option<&str>,
+    command: &[String],
+) -> Result<u8> {
+    let mut child = Command::new(&command[0]);
+    if let Some(id) = baseline {
+        child.env("FLOWREPLAY_BASELINE", id);
+    }
+    let status = child
         .args(&command[1..])
         .env("FLOWREPLAY_MODE", mode)
         .env("FLOWREPLAY_RUN", name)

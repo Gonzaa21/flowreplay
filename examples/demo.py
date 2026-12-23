@@ -20,10 +20,11 @@ def main() -> None:
             "FLOWREPLAY_CONFIG": str(ROOT / "flowreplay.toml"),
         }
         cli = ["cargo", "run", "--quiet", "--"]
+        replay = [*cli, "replay", "checkout-flow", "--", sys.executable, AGENT]
         steps = [
-            ("Record", [sys.executable, AGENT, "record"], 0),
-            ("Replay, same decisions", [sys.executable, AGENT, "replay"], 0),
-            ("Replay, the agent now orders 3", [sys.executable, AGENT, "replay", "--changed"], 1),
+            ("Record", [*cli, "record", "checkout-flow", "--", sys.executable, AGENT, "record"], 0),
+            ("Replay, same decisions", [*replay, "replay"], 0),
+            ("Replay, the agent now orders 3", [*replay, "replay", "--changed"], 1),
             ("Diff", [*cli, "diff", "checkout-flow", "checkout-flow@replay"], 1),
         ]
         for title, command, expected in steps:

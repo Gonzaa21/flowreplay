@@ -4,6 +4,7 @@ import functools
 import inspect
 import json
 import os
+import sys
 import threading
 import time
 from contextlib import contextmanager
@@ -14,6 +15,11 @@ from .store import Store
 # A plain global, not a context variable: agent frameworks often run tools in
 # worker threads, and a tool that misses the session would execute for real.
 _active = None
+# Set by a replay and only cleared by a recording: after a replay, calling a tool
+# outside a session fails instead of executing for real.
+_replaying = False
+# Marks "this thread is already running a tool", so nested tools are not recorded.
+_local = threading.local()
 
 
 class ReplayMismatch(AssertionError):
@@ -25,46 +31,62 @@ class ToolError(Exception):
 
 
 class Session:
-    def __init__(self, name: str, mode: str, store: Store):
+    def __init__(self, name: str, mode: str, store: Store, run: str | None = None):
         self.mode = mode
         self.calls: list[tuple[str, dict]] = []  # what the agent did, in order
         self.state: dict = {}  # in-memory replica for stateful tools
         self.problems: list[str] = []
         self._store = store
         self._config = load_config()
-        self._recorded = store.recording(name) if mode == "replay" else []
+        self._recorded = []
+        if mode == "replay":
+            baseline, started, self._recorded = store.recording(name, run)
+            print(f"flowreplay: replaying {name!r} from run {baseline} ({started})", file=sys.stderr)
         self._used: set[int] = set()
         self._lock = threading.Lock()
         run_name = f"{name}@replay" if mode == "replay" else name
         self.run_id = store.create_run(run_name, mode)
 
-    def call(self, tool: str, args: dict, execute, effect):
+    def call(self, tool: str, args: dict, execute, effect, encoder, decoder):
+        encoded = json.dumps(args, default=encoder)
+        args = json.loads(encoded)
         with self._lock:
-            encoded = json.dumps(args)
-            args = json.loads(encoded)
             self.calls.append((tool, args))
             seq = len(self.calls)
-            if self.mode == "record":
-                return self._record(seq, tool, encoded, args, execute, effect)
-            return self._replay(seq, tool, encoded, args, effect)
+            if self.mode == "replay":
+                return self._replay(seq, tool, encoded, args, effect, decoder)
+        # Outside the lock, so that tools can run in parallel.
+        return self._record(seq, tool, encoded, args, execute, effect, encoder)
 
-    def _record(self, seq, tool, encoded, args, execute, effect):
+    def _record(self, seq, tool, encoded, args, execute, effect, encoder):
         start = time.perf_counter()
         result = text = error = None
+        _local.in_tool = True
         try:
             result = execute()
-            text = json.dumps(result)
+            try:
+                text = json.dumps(result, default=encoder)
+            except (TypeError, ValueError) as exc:
+                message = (
+                    f"{tool} already ran, but its result cannot be saved: {exc}. "
+                    "Pass record_tool(encoder=...)"
+                )
+                self.problems.append(message)
+                raise TypeError(message) from exc
         except Exception as exc:
             error = f"{type(exc).__name__}: {exc}"
             raise
         finally:
+            _local.in_tool = False
             elapsed = int((time.perf_counter() - start) * 1000)
-            self._store.add_step(self.run_id, seq, tool, encoded, text, error, elapsed)
+            with self._lock:
+                self._store.add_step(self.run_id, seq, tool, encoded, text, error, elapsed)
         if effect:
-            effect(self.state, args, json.loads(text))
+            with self._lock:
+                effect(self.state, args, json.loads(text))
         return result
 
-    def _replay(self, seq, tool, encoded, args, effect):
+    def _replay(self, seq, tool, encoded, args, effect, decoder):
         for index, step in enumerate(self._recorded):
             if index in self._used or step["tool"] != tool:
                 continue
@@ -80,7 +102,7 @@ class Session:
                 raise ToolError(error)
             if effect:
                 effect(self.state, args, step["result"])
-            return step["result"]
+            return decoder(step["result"]) if decoder else step["result"]
 
         message = f"call #{seq} {tool}({encoded}) has no matching recording"
         self.problems.append(message)
@@ -88,10 +110,15 @@ class Session:
         raise ReplayMismatch(message)
 
     def assert_calls(self, expected: list[tuple[str, dict]]) -> None:
-        """Check tools and order. Only the listed argument fields are compared."""
+        """Check tools and order.
+
+        Only the listed argument fields are compared, so extra arguments are not
+        detected. Values follow the configured matching mode (strict or fuzzy).
+        """
+        fuzzy = self._config.get("matching", {}).get("mode") == "fuzzy"
         ok = len(expected) == len(self.calls) and all(
             tool == actual_tool
-            and all(k in actual and same(actual[k], v) for k, v in fields.items())
+            and all(k in actual and same(actual[k], v, fuzzy) for k, v in fields.items())
             for (tool, fields), (actual_tool, actual) in zip(expected, self.calls)
         )
         if not ok:
@@ -106,18 +133,20 @@ class Session:
 
 
 @contextmanager
-def _session(name: str, mode: str):
-    global _active
+def _session(name: str, mode: str, run: str | None = None):
+    global _active, _replaying
     if _active is not None:
         raise RuntimeError("a flowreplay session is already active")
     name = os.environ.get("FLOWREPLAY_RUN", name)
     mode = os.environ.get("FLOWREPLAY_MODE", mode)
     if mode not in ("record", "replay"):
         raise ValueError(f"unknown mode: {mode}")
+    _replaying = mode == "replay"
+    run = os.environ.get("FLOWREPLAY_BASELINE", run)
 
     store = Store()
     try:
-        session = Session(name, mode, store)
+        session = Session(name, mode, store, run)
         _active = session
         status = "failed"
         try:
@@ -139,27 +168,36 @@ def record_session(name: str):
     return _session(name, "record")
 
 
-def replay_session(name: str):
-    """Serve tool results from the recording; tools are never executed."""
-    return _session(name, "replay")
+def replay_session(name: str, run: str | None = None):
+    """Serve tool results from the recording; tools are never executed.
+
+    `run` pins a recorded run id. By default the latest successful one is used.
+    """
+    return _session(name, "replay", run)
 
 
-def record_tool(func=None, *, effect=None):
+def record_tool(func=None, *, effect=None, encoder=None, decoder=None):
     """Mark a function as a tool.
 
     `effect(state, args, result)` mirrors a tool's mutation into `session.state`.
+    `encoder(value)` turns non-JSON values into JSON ones (`json.dumps(default=)`).
+    `decoder(result)` rebuilds the object the agent expects during replay.
     """
     if func is None:
-        return functools.partial(record_tool, effect=effect)
+        return functools.partial(
+            record_tool, effect=effect, encoder=encoder, decoder=decoder
+        )
     if inspect.iscoroutinefunction(func):
         raise TypeError("async tools are not supported yet")
     signature = inspect.signature(func)
 
     @functools.wraps(func)
     def wrapper(*args, **kwargs):
+        if getattr(_local, "in_tool", False):
+            return func(*args, **kwargs)
         session = _active
         if session is None:
-            if os.environ.get("FLOWREPLAY_MODE") == "replay":
+            if _replaying or os.environ.get("FLOWREPLAY_MODE") == "replay":
                 raise RuntimeError(f"{func.__name__} called outside a session during replay")
             return func(*args, **kwargs)
         bound = signature.bind(*args, **kwargs)
@@ -169,6 +207,8 @@ def record_tool(func=None, *, effect=None):
             dict(bound.arguments),
             lambda: func(*args, **kwargs),
             effect,
+            encoder,
+            decoder,
         )
 
     return wrapper

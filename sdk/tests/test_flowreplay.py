@@ -1,4 +1,5 @@
 import json
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -10,6 +11,7 @@ from flowreplay import (
     record_tool,
     replay_session,
 )
+from flowreplay import session as session_module
 from flowreplay.matching import matches
 
 CASES = json.loads((Path(__file__).parents[2] / "tests" / "matching_cases.json").read_text())
@@ -35,6 +37,7 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setenv("FLOWREPLAY_DB", str(tmp_path / "traces.db"))
     monkeypatch.setenv("FLOWREPLAY_CONFIG", str(tmp_path / "flowreplay.toml"))
     executed.clear()
+    monkeypatch.setattr(session_module, "_replaying", False)
 
 
 def record(*items):
@@ -86,3 +89,71 @@ def test_missing_recording():
     with pytest.raises(LookupError):
         with replay_session("nope"):
             pass
+
+
+@record_tool(encoder=date.isoformat, decoder=date.fromisoformat)
+def next_day(day: date) -> date:
+    executed.append(day)
+    return date.fromordinal(day.toordinal() + 1)
+
+
+@record_tool
+def outer(item: str) -> int:
+    return add(item)
+
+
+@record_tool
+def unserializable() -> object:
+    return object()
+
+
+def test_tool_outside_session_after_replay_does_not_execute():
+    record("a")
+    with replay_session("flow"):
+        add("a")
+    with pytest.raises(RuntimeError):
+        add("a")
+    assert executed == []
+
+
+def test_encoder_and_decoder():
+    with record_session("flow"):
+        next_day(date(2026, 1, 1))
+    with replay_session("flow"):
+        assert next_day(date(2026, 1, 1)) == date(2026, 1, 2)
+
+
+def test_nested_tools_record_only_the_outer_one():
+    with record_session("flow") as session:
+        outer("a")
+    assert [tool for tool, _ in session.calls] == ["outer"]
+
+
+def test_unserializable_result_fails_even_if_swallowed():
+    with pytest.raises(ReplayMismatch, match="already ran"):
+        with record_session("flow"):
+            with pytest.raises(TypeError):
+                unserializable()
+
+
+def test_pinned_and_fallback_recording(capsys):
+    with record_session("flow") as first:
+        add("a")
+    with record_session("flow"):
+        add("b")
+    with replay_session("flow", run=first.run_id):
+        add("a")
+    with pytest.raises(RuntimeError):
+        with record_session("flow"):
+            raise RuntimeError("crash")
+    with replay_session("flow"):
+        add("b")
+    assert "warning: newer recording" in capsys.readouterr().err
+
+
+def test_assert_calls_follows_fuzzy_mode(tmp_path):
+    (tmp_path / "flowreplay.toml").write_text('[matching]\nmode = "fuzzy"\n')
+    record("a")
+    with replay_session("flow") as session:
+        add("A ")
+        session.assert_calls([("add", {"item": "a"})])

@@ -3,6 +3,7 @@
 import json
 import os
 import sqlite3
+import sys
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -70,21 +71,32 @@ class Store:
                 (run_id, seq, tool, args, result, error, duration_ms),
             )
 
-    def recording(self, name: str) -> list[dict]:
-        """Steps of the latest successful recording called `name`."""
-        row = self.db.execute(
-            "SELECT id FROM runs WHERE name = ? AND status = 'ok' "
+    def recording(self, name: str, run: str | None = None) -> tuple[str, str, list[dict]]:
+        """Id, start time and steps of a successful recording called `name`.
+
+        Without `run`, the latest one. Warns if a newer attempt did not succeed.
+        """
+        rows = self.db.execute(
+            "SELECT id, started_at, status FROM runs WHERE name = ? "
             "AND json_extract(meta, '$.mode') = 'record' "
-            "ORDER BY started_at DESC, rowid DESC LIMIT 1",
+            "ORDER BY started_at DESC, rowid DESC",
             (name,),
-        ).fetchone()
+        ).fetchall()
+        row = next((r for r in rows if r[2] == "ok" and run in (None, r[0])), None)
         if row is None:
-            raise LookupError(f"no successful recording named {name!r}; record it first")
+            wanted = f"run {run!r} of {name!r}" if run else f"recording named {name!r}"
+            raise LookupError(f"no successful {wanted}; record it first")
+        if run is None and row != rows[0]:
+            print(
+                f"flowreplay: warning: newer recording {rows[0][0]} is {rows[0][2]!r}; "
+                f"using older run {row[0]}",
+                file=sys.stderr,
+            )
         rows = self.db.execute(
             "SELECT tool, args, result, error FROM steps WHERE run_id = ? ORDER BY seq",
             (row[0],),
         )
-        return [
+        return row[0], row[1], [
             {
                 "tool": tool,
                 "args": json.loads(args),
