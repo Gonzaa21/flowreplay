@@ -1,7 +1,7 @@
 //! Aligns the steps of two runs and classifies each divergence.
 
 use crate::db::Step;
-use crate::matching::{same, Config};
+use crate::matching::{Config, same};
 
 pub fn diff(a: &[Step], b: &[Step], config: &Config) -> Vec<String> {
     const GAP: usize = 2;
