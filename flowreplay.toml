@@ -1,0 +1,9 @@
+[matching]
+mode = "strict" # strict | fuzzy
+
+[matching.tools.create_order]
+required = ["order_id", "product_id", "quantity", "amount"]
+ignore = ["note"]
+
+[matching.tools.search_products]
+required = ["query"]
