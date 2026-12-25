@@ -73,6 +73,33 @@ A replay uses the latest successful recording and prints its run id. To pin one:
 
 Limitations: synchronous tools only (no async); a tool called from inside another tool is not recorded; recorded errors are raised as `ToolError`.
 
+## Using a real model
+
+`examples/llm_agent.py` runs the shop agent with a real model. It is free with [Ollama](https://ollama.com/download), which runs on your machine.
+
+```bash
+ollama pull qwen3:8b
+pip install openai
+python examples/llm_agent.py record
+python examples/llm_agent.py replay              # passes
+python examples/llm_agent.py replay --reworded   # new wording, same decisions: should pass
+python examples/llm_agent.py replay --changed    # orders 3: fails
+flowreplay diff checkout-llm checkout-llm@replay
+```
+
+The `openai` package is only the client: with the default settings, requests go to your local Ollama.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `LLM_BASE_URL` | `http://localhost:11434/v1` | Any OpenAI-compatible server |
+| `LLM_MODEL` | `qwen3:8b` | Model name |
+| `LLM_API_KEY` | `ollama` | API key for hosted providers |
+| `LLM_REASONING` | unset | Set to `none` to turn off thinking in Ollama |
+
+In PowerShell, set a variable with `$env:LLM_REASONING="none"`.
+
+Replay still calls the model; only the tools are replaced by the recording. Models can vary between runs, even with temperature 0.
+
 ## Project status
 
 | Component | Status |

@@ -4,16 +4,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
-### Added
-
-* Basic repo setup and docs.
-
-## [0.1.0] — planned
+First version of the MVP, to be released as 0.1.0.
 
 ### Added
 
-* Saving tool calls in SQLite.
-* Replay in strict and flexible modes.
-* Field matching you can set up.
-* Checks on the path taken and the final state.
-* `diff` command that groups differences by type.
+- @record_tool decorator that stores tool name, arguments, result, error and duration in SQLite.
+- record_session and replay_session. During replay, tools return the recording and are not executed.
+- Strict and fuzzy matching, with required and ignore fields per tool in flowreplay.toml.
+- Trajectory assertions with assert_calls, and final-state assertions through effect and session.state.
+- encoder and decoder options for values that are not plain JSON.
+- CLI with record, replay, list, show and diff. replay --run pins a recording.
+- Classified diff: different argument, tool or result, and missing or extra step.
+- Scripted example agent, one-command demo and an example with a real model (Ollama or any OpenAI-compatible server).
+- CI on Linux and Windows.
