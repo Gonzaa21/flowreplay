@@ -1,0 +1,38 @@
+name: Release
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  create:
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes
+
+  binaries:
+    needs: create
+    strategy:
+      matrix:
+        include:
+          # An older Ubuntu, so the binary also runs on older distributions.
+          - os: ubuntu-22.04
+            built: flowreplay
+            asset: flowreplay-linux-x86_64
+          - os: windows-latest
+            built: flowreplay.exe
+            asset: flowreplay-windows-x86_64.exe
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - run: cargo build --release --locked
+      - shell: bash
+        run: |
+          cp "target/release/${{ matrix.built }}" "${{ matrix.asset }}"
+          gh release upload "$GITHUB_REF_NAME" "${{ matrix.asset }}"

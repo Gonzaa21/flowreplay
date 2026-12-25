@@ -3,12 +3,13 @@
 import os
 import tomllib
 from pathlib import Path
-
+import sys
 
 def load_config(path: str | None = None) -> dict:
     """A missing file means the defaults: strict, compare everything."""
     file = Path(path or os.environ.get("FLOWREPLAY_CONFIG", "flowreplay.toml"))
     if not file.exists():
+        print(f"flowreplay: warning: {file} not found; using strict matching", file=sys.stderr)
         return {}
     with file.open("rb") as handle:
         return tomllib.load(handle)

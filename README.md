@@ -32,6 +32,14 @@ cargo install --path .
 python examples/demo.py   # record, replay, break the agent, diff
 ```
 
+### From a release
+
+Download the binary for your system from [Releases](https://github.com/Gonzaa21/flowreplay/releases), rename it to `flowreplay` (`flowreplay.exe` on Windows) and add it to your `PATH`. On Linux, run `chmod +x flowreplay`. Then install the SDK:
+
+```bash
+pip install "git+https://github.com/Gonzaa21/flowreplay.git@v0.1.0#subdirectory=sdk"
+```
+
 ## Quick start
 
 ```python

@@ -2,7 +2,7 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versioning follows [SemVer](https://semver.org/).
 
-## [Unreleased]
+## [0.1.0] 24/12/2026
 
 First version of the MVP, to be released as 0.1.0.
 
