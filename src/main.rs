@@ -97,7 +97,15 @@ fn run(cli: Cli) -> Result<u8> {
         Cmd::Diff { a, b } => {
             let conn = db::open(&cli.db)?;
             let config = matching::Config::load(&cli.config)?;
-            let steps = |key: &str| db::steps(&conn, &db::find(&conn, key)?.id);
+            let steps = |key: &str| -> Result<_> {
+                let run = db::find(&conn, key)?;
+                // A failed replay is expected; a failed or unfinished recording is not.
+                let failed_recording = run.status == "failed" && !run.name.ends_with("@replay");
+                if run.status == "running" || failed_recording {
+                    eprintln!("warning: run {} ({}) is '{}'", run.id, run.name, run.status);
+                }
+                db::steps(&conn, &run.id)
+            };
             let lines = diff::diff(&steps(&a)?, &steps(&b)?, &config);
             if lines.is_empty() {
                 println!("no differences");

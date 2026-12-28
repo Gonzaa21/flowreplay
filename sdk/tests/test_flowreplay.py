@@ -157,3 +157,11 @@ def test_assert_calls_follows_fuzzy_mode(tmp_path):
     with replay_session("flow") as session:
         add("A ")
         session.assert_calls([("add", {"item": "a"})])
+
+@pytest.mark.parametrize("rule", ['required = "item"', 'ignored = ["item"]'])
+def test_invalid_config_fails_before_any_tool_runs(tmp_path, rule):
+    (tmp_path / "flowreplay.toml").write_text(f"[matching.tools.add]\n{rule}\n")
+    with pytest.raises(ValueError):
+        with record_session("flow"):
+            add("a")
+    assert executed == []

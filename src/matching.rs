@@ -38,21 +38,25 @@ impl Config {
             "fuzzy" => true,
             other => bail!("unknown matching mode: {other}"),
         };
-        let strings = |v: &Value| -> Vec<String> {
-            v.as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(|s| s.as_str().map(String::from))
-                .collect()
-        };
         let mut tools = HashMap::new();
         if let Some(table) = matching["tools"].as_object() {
-            for (name, rules) in table {
-                let rules = Rules {
-                    required: strings(&rules["required"]),
-                    ignore: strings(&rules["ignore"]),
+            for (tool, table) in table {
+                let mut rules = Rules::default();
+                let Some(table) = table.as_object() else {
+                    bail!("{tool}: rules must be a table");
                 };
-                tools.insert(name.clone(), rules);
+                for (key, value) in table {
+                    let fields = value
+                        .as_array()
+                        .and_then(|a| a.iter().map(|f| f.as_str().map(String::from)).collect())
+                        .with_context(|| format!("{tool}.{key} must be a list of field names"))?;
+                    match key.as_str() {
+                        "required" => rules.required = fields,
+                        "ignore" => rules.ignore = fields,
+                        _ => bail!("{tool}: unknown rule '{key}'"),
+                    }
+                }
+                tools.insert(tool.clone(), rules);
             }
         }
         Ok(Self { fuzzy, tools })

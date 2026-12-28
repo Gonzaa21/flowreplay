@@ -12,8 +12,17 @@ def load_config(path: str | None = None) -> dict:
         print(f"flowreplay: warning: {file} not found; using strict matching", file=sys.stderr)
         return {}
     with file.open("rb") as handle:
-        return tomllib.load(handle)
+        config = tomllib.load(handle)
+    validate(config)
+    return config
 
+def validate(config: dict) -> None:
+    for tool, rules in config.get("matching", {}).get("tools", {}).items():
+        for key, fields in rules.items():
+            if key not in ("required", "ignore"):
+                raise ValueError(f"{tool}: unknown rule {key!r}")
+            if not isinstance(fields, list) or not all(isinstance(f, str) for f in fields):
+                raise ValueError(f"{tool}.{key} must be a list of field names")
 
 def matches(config: dict, tool: str, recorded: dict, actual: dict) -> bool:
     matching = config.get("matching", {})
