@@ -1,8 +1,13 @@
 # FlowReplay
 
+[![PyPI](https://img.shields.io/pypi/v/flowreplay)](https://pypi.org/project/flowreplay/)
+[![Python](https://img.shields.io/pypi/pyversions/flowreplay)](https://pypi.org/project/flowreplay/)
+[![License](https://img.shields.io/github/license/Gonzaa21/flowreplay)](LICENSE)
+[![CI](https://github.com/Gonzaa21/flowreplay/actions/workflows/ci.yml/badge.svg)](https://github.com/Gonzaa21/flowreplay/actions/workflows/ci.yml)
+
 Regression testing for AI agents. Record tool calls, replay with the live model, and assert on the agent's decisions instead of exact text.
 
-> Status: **v0.1 — MVP in development**. The API may change.
+> Status: **v0.1.0 — first release**. Feedback welcome.
 
 ## The problem
 
@@ -22,14 +27,30 @@ recorded:               ^^^^                      ^^^^
                         mocked, never executed
 ```
 
-## Install (from source)
+## Install
 
-Requires Python 3.11+ and stable Rust.
+```bash
+pip install flowreplay
+```
+
+Requires Python 3.11+. Record and replay run entirely in the Python SDK.
+
+### Try the demo
+
+```bash
+git clone https://github.com/Gonzaa21/flowreplay
+cd flowreplay
+pip install -e "./sdk[dev]"
+python examples/demo.py   # record, replay, break the agent, diff
+```
+
+The demo's diff step uses the optional Rust CLI (`cargo install --path .`).
+
+### From source
 
 ```bash
 pip install -e "./sdk[dev]"
 cargo install --path .
-python examples/demo.py   # record, replay, break the agent, diff
 ```
 
 ### From a release
