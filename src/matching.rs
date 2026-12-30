@@ -124,4 +124,12 @@ mod tests {
             assert_eq!(fields.is_empty(), case["match"], "{}", case["name"]);
         }
     }
+
+    #[test]
+    fn rejects_invalid_rules() {
+        for rules in [r#"{"required": "query"}"#, r#"{"ignored": ["note"]}"#] {
+            let text = format!(r#"{{"matching": {{"tools": {{"t": {rules}}}}}}}"#);
+            assert!(Config::from_json(&serde_json::from_str(&text).unwrap()).is_err());
+        }
+    }
 }

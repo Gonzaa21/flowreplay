@@ -9,6 +9,8 @@ Regression testing for AI agents. Record tool calls, replay with the live model,
 
 > Status: **v0.1.0 — first release**. Feedback welcome.
 
+![FlowReplay demo](docs/demo.gif)
+
 ## The problem
 
 Multi-step agents fail in ways that are hard to reproduce. Existing record-and-replay cassettes work well for deterministic runs, but break when:
