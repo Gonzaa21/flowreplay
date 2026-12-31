@@ -7,9 +7,9 @@
 
 Regression testing for AI agents. Record tool calls, replay with the live model, and assert on the agent's decisions instead of exact text.
 
-> Status: **v0.1.0 — first release**. Feedback welcome.
+> Status: **v0.1.1 — first release**. Feedback welcome.
 
-![FlowReplay demo](docs/demo.gif)
+![FlowReplay demo](docs/demotest.gif)
 
 ## The problem
 

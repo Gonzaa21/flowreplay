@@ -14,6 +14,7 @@
 - OpenTelemetry GenAI trace export and import.
 - Adapters for common frameworks (LangGraph, OpenAI SDK, MCP).
 - HTML diff report.
+- async support and forbid function
 
 ## v0.3 — Team use
 

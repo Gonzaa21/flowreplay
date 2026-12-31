@@ -165,3 +165,11 @@ def test_invalid_config_fails_before_any_tool_runs(tmp_path, rule):
         with record_session("flow"):
             add("a")
     assert executed == []
+
+def test_assert_calls_exact():
+    record("a")
+    with replay_session("flow") as session:
+        add("a")
+        session.assert_calls([("add", {"item": "a"})], exact=True)
+        with pytest.raises(AssertionError):
+            session.assert_calls([("add", {})], exact=True)

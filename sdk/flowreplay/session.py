@@ -109,15 +109,17 @@ class Session:
         self._store.add_step(self.run_id, seq, tool, encoded, None, "no matching recording", 0)
         raise ReplayMismatch(message)
 
-    def assert_calls(self, expected: list[tuple[str, dict]]) -> None:
+    def assert_calls(self, expected: list[tuple[str, dict]], *, exact: bool = False) -> None:
         """Check tools and order.
-
-        Only the listed argument fields are compared, so extra arguments are not
-        detected. Values follow the configured matching mode (strict or fuzzy).
+    
+        By default only the listed argument fields are compared. With exact=True,
+        every argument must be listed, including defaults and ignored fields.
+        Values follow the configured matching mode (strict or fuzzy).
         """
         fuzzy = self._config.get("matching", {}).get("mode") == "fuzzy"
         ok = len(expected) == len(self.calls) and all(
             tool == actual_tool
+            and (not exact or fields.keys() == actual.keys())
             and all(k in actual and same(actual[k], v, fuzzy) for k, v in fields.items())
             for (tool, fields), (actual_tool, actual) in zip(expected, self.calls)
         )

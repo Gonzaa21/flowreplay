@@ -17,3 +17,10 @@ First version of the MVP, to be released as 0.1.0.
 - Classified diff: different argument, tool or result, and missing or extra step.
 - Scripted example agent, one-command demo and an example with a real model (Ollama or any OpenAI-compatible server).
 - CI on Linux and Windows.
+
+## [0.1.1]
+
+### Added
+
+- `assert_calls(..., exact=True)` requires every argument to match.
+- improve demo gif in the README
