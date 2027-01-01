@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "flowreplay"
-version = "0.1.1"
+version = "0.1.2"
 description = "Regression testing for AI agents: record tool calls, replay with the live model."
 requires-python = ">=3.11"
 authors = [{ name = "Gonzaa21" }]

@@ -1,7 +1,8 @@
 //! Aligns the steps of two runs and classifies each divergence.
 
+use serde_json::Value;
 use crate::db::Step;
-use crate::matching::{Config, same};
+use crate::matching::{Config, lookup, same};
 
 pub fn diff(a: &[Step], b: &[Step], config: &Config) -> Vec<String> {
     const GAP: usize = 2;
@@ -73,8 +74,8 @@ fn compare(a: &Step, b: &Step, config: &Config, out: &mut Vec<String>) {
             "different arg    #{}: {}.{field}: {} -> {}",
             a.seq,
             a.tool,
-            a.args[field.as_str()],
-            b.args[field.as_str()]
+            lookup(&a.args, field).unwrap_or(&Value::Null),
+            lookup(&b.args, field).unwrap_or(&Value::Null)
         ));
     }
     let results_match = match (&a.result, &b.result) {

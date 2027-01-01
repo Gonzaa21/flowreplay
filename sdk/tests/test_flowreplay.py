@@ -5,8 +5,10 @@ from pathlib import Path
 import pytest
 
 from flowreplay import (
+    ForbiddenCall,
     ReplayMismatch,
     ToolError,
+    UnrecordedCall,
     record_session,
     record_tool,
     replay_session,
@@ -173,3 +175,41 @@ def test_assert_calls_exact():
         session.assert_calls([("add", {"item": "a"})], exact=True)
         with pytest.raises(AssertionError):
             session.assert_calls([("add", {})], exact=True)
+
+
+@pytest.mark.parametrize("swallow", [False, True])
+def test_unrecorded_call(swallow):
+    record("a")
+    with pytest.raises(UnrecordedCall):
+        with replay_session("flow"):
+            if swallow:
+                with pytest.raises(UnrecordedCall):
+                    add("z")
+            else:
+                add("z")
+    assert executed == []
+
+
+@pytest.mark.parametrize("session_for", [record_session, replay_session])
+def test_forbidden_tool_never_runs_and_fails_the_session(session_for):
+    record("a")
+    with pytest.raises(ForbiddenCall):
+        with session_for("flow") as session:
+            session.forbid("add")
+            with pytest.raises(ForbiddenCall):
+                add("a")  # swallowed: the session must fail anyway
+    assert executed == []
+
+
+def test_forbid_applies_to_nested_calls():
+    with pytest.raises(ForbiddenCall):
+        with record_session("flow") as session:
+            session.forbid("add")
+            outer("a")
+    assert executed == []
+
+
+def test_forbid_rejects_unknown_tool():
+    with record_session("flow") as session:
+        with pytest.raises(ValueError):
+            session.forbid("ad")

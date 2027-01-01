@@ -32,17 +32,42 @@ def matches(config: dict, tool: str, recorded: dict, actual: dict) -> bool:
     fuzzy = mode == "fuzzy"
     rules = matching.get("tools", {}).get(tool, {})
 
-    if fuzzy and rules.get("required"):
-        keys = set(rules["required"])
-    else:
-        keys = (recorded.keys() | actual.keys()) - set(rules.get("ignore", []))
+    ignore = set(rules.get("ignore", []))
 
-    for key in keys:
-        if (key in recorded) != (key in actual):
+    if not (fuzzy and rules.get("required")):
+        return same(without(recorded, ignore), without(actual, ignore), fuzzy)
+
+    for path in rules["required"]:
+        found, left = lookup(recorded, path)
+        other, right = lookup(actual, path)
+        if found != other:
             return False
-        if key in recorded and not same(recorded[key], actual[key], fuzzy):
+        below = f"{path}."
+        if found and not same(without(left, ignore, below), without(right, ignore, below), fuzzy):
             return False
     return True
+
+
+def without(value, ignore: set[str], prefix: str = ""):
+    """`value` minus the dict keys whose full path is in `ignore`. Lists are not traversed."""
+    if not isinstance(value, dict):
+        return value
+    return {
+        key: without(item, ignore, f"{prefix}{key}.")
+        for key, item in value.items()
+        if prefix + key not in ignore
+    }
+
+
+def lookup(value, path: str) -> tuple[bool, object]:
+    """Follows a dotted path. A key that literally contains the dots wins."""
+    if isinstance(value, dict) and path in value:
+        return True, value[path]
+    for part in path.split("."):
+        if not isinstance(value, dict) or part not in value:
+            return False, None
+        value = value[part]
+    return True, value
 
 
 def same(a, b, fuzzy: bool = False) -> bool:

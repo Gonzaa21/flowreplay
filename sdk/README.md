@@ -46,6 +46,16 @@ def create_order(order_id: str, quantity: int) -> dict:
     ...
 ```
 
+## Forbidden tools
+ 
+```python
+with replay_session("checkout-flow") as session:
+    session.forbid("create_order")  # fails on attempt, never executes
+    run_agent("How much is a black t-shirt?")
+```
+ 
+A replay still expects every recorded call, so use this with a recording that does not call the forbidden tool.
+
 ## Matching configuration
 
 Create a `flowreplay.toml` to ignore irrelevant fields:
@@ -72,6 +82,7 @@ flowreplay diff checkout-flow checkout-flow@replay
 ## Limitations
 
 - Python only, synchronous tools only (async is not supported yet).
+- Only recorded paths can be replayed, and nested tool calls are not recorded.
 - Tool arguments and results must be JSON-serializable.
 
 ## Links

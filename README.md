@@ -29,6 +29,22 @@ recorded:               ^^^^                      ^^^^
                         mocked, never executed
 ```
 
+## Where FlowReplay fits
+ 
+| Layer | Question it answers | Covered by FlowReplay |
+|---|---|---|
+| Unit tests | Does each tool work? | No: tools are not executed during replay |
+| Agent regression | Did the agent make the same tool decisions? | Yes |
+| Evaluations | Is the answer any good? | No |
+ 
+Known limitations:
+ 
+- Synchronous tools only (no async).
+- Only recorded paths can be replayed: a new call fails with `UnrecordedCall`.
+- A tool called from inside another tool is not recorded.
+- Nested paths in the matching rules do not reach into lists.
+- Recorded errors are raised as `ToolError`.
+
 ## Install
 
 ```bash
@@ -60,7 +76,7 @@ cargo install --path .
 Download the binary for your system from [Releases](https://github.com/Gonzaa21/flowreplay/releases), rename it to `flowreplay` (`flowreplay.exe` on Windows) and add it to your `PATH`. On Linux, run `chmod +x flowreplay`. Then install the SDK:
 
 ```bash
-pip install "git+https://github.com/Gonzaa21/flowreplay.git@v0.1.0#subdirectory=sdk"
+pip install flowreplay
 ```
 
 ## Quick start
@@ -101,6 +117,8 @@ Arguments and results are stored as JSON. For other types use `@record_tool(enco
 A replay uses the latest successful recording and prints its run id. To pin one: `replay_session(name, run=ID)` or `flowreplay replay NAME --run ID -- ...`.
 
 `assert_calls` compares only the fields you list, so extra arguments are not detected.
+
+`session.forbid("create_order")` makes any later attempt to call that tool raise `ForbiddenCall` without executing it. The session fails even if the agent catches the error.
 
 Limitations: synchronous tools only (no async); a tool called from inside another tool is not recorded; recorded errors are raised as `ToolError`.
 

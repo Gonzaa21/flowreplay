@@ -20,10 +20,20 @@ _active = None
 _replaying = False
 # Marks "this thread is already running a tool", so nested tools are not recorded.
 _local = threading.local()
+# Names of the decorated tools, so that forbid() can reject typos.
+_tools: set[str] = set()
 
 
 class ReplayMismatch(AssertionError):
     """The agent did something different from the recording."""
+
+
+class UnrecordedCall(ReplayMismatch):
+    """The agent made a call that has no matching recording."""
+
+
+class ForbiddenCall(ReplayMismatch):
+    """The agent tried to call a tool that the session forbids."""
 
 
 class ToolError(Exception):
@@ -36,6 +46,8 @@ class Session:
         self.calls: list[tuple[str, dict]] = []  # what the agent did, in order
         self.state: dict = {}  # in-memory replica for stateful tools
         self.problems: list[str] = []
+        self._failure: type[ReplayMismatch] = ReplayMismatch  # raised on exit
+        self._forbidden: set[str] = set()
         self._store = store
         self._config = load_config()
         self._recorded = []
@@ -47,12 +59,28 @@ class Session:
         run_name = f"{name}@replay" if mode == "replay" else name
         self.run_id = store.create_run(run_name, mode)
 
+    def forbid(self, *tools: str) -> None:
+        """Fail any later attempt to call these tools. They are not executed."""
+        unknown = sorted(set(tools) - _tools)
+        if unknown:
+            raise ValueError(f"cannot forbid unknown tools: {', '.join(unknown)}")
+        self._forbidden.update(tools)
+
+    def _reject(self, tool: str) -> None:
+        message = f"call to forbidden tool {tool}"
+        self.problems.append(message)
+        self._failure = ForbiddenCall
+        raise ForbiddenCall(message)
+
     def call(self, tool: str, args: dict, execute, effect, encoder, decoder):
         encoded = json.dumps(args, default=encoder)
         args = json.loads(encoded)
         with self._lock:
             self.calls.append((tool, args))
             seq = len(self.calls)
+            if tool in self._forbidden:
+                self._store.add_step(self.run_id, seq, tool, encoded, None, "forbidden tool", 0)
+                self._reject(tool)
             if self.mode == "replay":
                 return self._replay(seq, tool, encoded, args, effect, decoder)
         # Outside the lock, so that tools can run in parallel.
@@ -106,8 +134,10 @@ class Session:
 
         message = f"call #{seq} {tool}({encoded}) has no matching recording"
         self.problems.append(message)
+        if self._failure is ReplayMismatch:
+            self._failure = UnrecordedCall
         self._store.add_step(self.run_id, seq, tool, encoded, None, "no matching recording", 0)
-        raise ReplayMismatch(message)
+        raise UnrecordedCall(message)
 
     def assert_calls(self, expected: list[tuple[str, dict]], *, exact: bool = False) -> None:
         """Check tools and order.
@@ -156,7 +186,7 @@ def _session(name: str, mode: str, run: str | None = None):
             # Reported here too, in case the agent swallowed the exception.
             problems = session.problems + session._missing()
             if problems:
-                raise ReplayMismatch("\n".join(problems))
+                raise session._failure("\n".join(problems))
             status = "ok"
         finally:
             _active = None
@@ -192,10 +222,13 @@ def record_tool(func=None, *, effect=None, encoder=None, decoder=None):
     if inspect.iscoroutinefunction(func):
         raise TypeError("async tools are not supported yet")
     signature = inspect.signature(func)
+    _tools.add(func.__name__)
 
     @functools.wraps(func)
     def wrapper(*args, **kwargs):
         if getattr(_local, "in_tool", False):
+            if _active is not None and func.__name__ in _active._forbidden:
+                _active._reject(func.__name__)
             return func(*args, **kwargs)
         session = _active
         if session is None:

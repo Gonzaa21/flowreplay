@@ -62,27 +62,58 @@ impl Config {
         Ok(Self { fuzzy, tools })
     }
 
-    /// Names of the arguments that differ between two calls to `tool`.
+    /// Arguments (or required paths) that differ between two calls to `tool`.
     pub fn differing_fields(&self, tool: &str, a: &Value, b: &Value) -> Vec<String> {
         let rules = self.tools.get(tool);
+        let ignore: &[String] = rules.map_or(&[], |r| &r.ignore);
         let keys: BTreeSet<&String> = match rules {
             Some(r) if self.fuzzy && !r.required.is_empty() => r.required.iter().collect(),
             _ => [a, b]
                 .iter()
                 .filter_map(|v| v.as_object())
                 .flat_map(|o| o.keys())
-                .filter(|k| !rules.is_some_and(|r| r.ignore.contains(k)))
+                .filter(|k| !ignore.contains(k))
                 .collect(),
         };
         keys.into_iter()
-            .filter(|k| match (a.get(k.as_str()), b.get(k.as_str())) {
-                (Some(x), Some(y)) => !same(x, y, self.fuzzy),
+            .filter(|k| match (lookup(a, k), lookup(b, k)) {
+                (Some(x), Some(y)) => {
+                    let below = format!("{k}.");
+                    !same(
+                        &without(x, ignore, &below),
+                        &without(y, ignore, &below),
+                        self.fuzzy,
+                    )
+                }
                 (None, None) => false,
                 _ => true,
             })
             .cloned()
             .collect()
     }
+}
+
+/// `value` minus the object keys whose full path is in `ignore`. Arrays are not traversed.
+fn without(value: &Value, ignore: &[String], prefix: &str) -> Value {
+    let Some(object) = value.as_object() else {
+        return value.clone();
+    };
+    object
+        .iter()
+        .filter_map(|(key, item)| {
+            let path = format!("{prefix}{key}");
+            (!ignore.contains(&path))
+                .then(|| (key.clone(), without(item, ignore, &format!("{path}."))))
+        })
+        .collect::<serde_json::Map<_, _>>()
+        .into()
+}
+
+/// Follows a dotted path. A key that literally contains the dots wins.
+pub fn lookup<'a>(value: &'a Value, path: &str) -> Option<&'a Value> {
+    value
+        .get(path)
+        .or_else(|| path.split('.').try_fold(value, |v, part| v.get(part)))
 }
 
 pub fn same(a: &Value, b: &Value, fuzzy: bool) -> bool {

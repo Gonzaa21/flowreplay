@@ -24,3 +24,12 @@ First version of the MVP, to be released as 0.1.0.
 
 - `assert_calls(..., exact=True)` requires every argument to match.
 - improve demo gif in the README
+
+## [0.1.2]
+ 
+### Added
+ 
+- `UnrecordedCall`, a subclass of `ReplayMismatch`, for calls with no matching recording.
+- `session.forbid()`: fails on attempt, without executing the tool (`ForbiddenCall`).
+- Dotted paths for nested fields in `required` and `ignore` (part of #1).
+- README: "Where FlowReplay fits" and known limitations.
